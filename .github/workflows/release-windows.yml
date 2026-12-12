@@ -30,8 +30,8 @@ jobs:
         run: |
           $packagePath = Join-Path $env:PROJECT_DIR "package.json"
           $package = Get-Content $packagePath -Raw | ConvertFrom-Json
-          if ("\${{ github.ref_type }}" -eq "tag") {
-            $package.version = "\${{ github.ref_name }}".TrimStart("v")
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $package.version = "${{ github.ref_name }}".TrimStart("v")
           }
           $json = $package | ConvertTo-Json -Depth 100
           [IO.File]::WriteAllText($packagePath, $json, [Text.UTF8Encoding]::new($false))
@@ -56,9 +56,9 @@ jobs:
       - name: Upload installer to existing GitHub Release
         shell: pwsh
         env:
-          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $tag = if ("\${{ github.ref_type }}" -eq "tag") { "\${{ github.ref_name }}" } else { "v1.3.0" }
+          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "v1.3.0" }
           $dist = Join-Path $env:PROJECT_DIR "dist"
           $assets = @(Get-ChildItem $dist -File | Where-Object {
             $_.Name -match '^MarketSim-India-Setup-.*\.(exe|blockmap)$' -or $_.Name -eq 'latest.yml'
