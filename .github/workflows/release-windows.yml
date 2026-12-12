@@ -25,14 +25,14 @@ jobs:
           Expand-Archive -LiteralPath $zip -DestinationPath $destination -Force
           "PROJECT_DIR=$destination\indian-paper-trader" | Out-File -FilePath $env:GITHUB_ENV -Append
 
-      - name: Set release version from tag
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Set release version
         shell: pwsh
         run: |
-          $version = "${{ github.ref_name }}".TrimStart("v")
           $packagePath = Join-Path $env:PROJECT_DIR "package.json"
           $package = Get-Content $packagePath -Raw | ConvertFrom-Json
-          $package.version = $version
+          if ("\${{ github.ref_type }}" -eq "tag") {
+            $package.version = "\${{ github.ref_name }}".TrimStart("v")
+          }
           $json = $package | ConvertTo-Json -Depth 100
           [IO.File]::WriteAllText($packagePath, $json, [Text.UTF8Encoding]::new($false))
 
@@ -41,11 +41,30 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install and publish Windows installer
+      - name: Build Windows installer
         shell: pwsh
         run: |
           Set-Location $env:PROJECT_DIR
           npm install
-          npm run release
+          npm run dist
+          $installer = Join-Path $env:PROJECT_DIR "dist/MarketSim-India-Setup-1.3.0.exe"
+          if (-not (Test-Path $installer)) {
+            Get-ChildItem (Join-Path $env:PROJECT_DIR "dist") -Recurse | Format-Table FullName,Length
+            throw "Windows installer EXE was not produced."
+          }
+
+      - name: Upload installer to existing GitHub Release
+        shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = if ("\${{ github.ref_type }}" -eq "tag") { "\${{ github.ref_name }}" } else { "v1.3.0" }
+          $dist = Join-Path $env:PROJECT_DIR "dist"
+          $assets = @(Get-ChildItem $dist -File | Where-Object {
+            $_.Name -match '^MarketSim-India-Setup-.*\.(exe|blockmap)$' -or $_.Name -eq 'latest.yml'
+          })
+          $exe = $assets | Where-Object { $_.Extension -eq '.exe' }
+          if (-not $exe) { throw "Installer EXE is missing from dist." }
+          foreach ($asset in $assets) {
+            gh release upload $tag $asset.FullName --repo $env:GITHUB_REPOSITORY --clobber
+          }
