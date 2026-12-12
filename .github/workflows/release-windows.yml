@@ -16,15 +16,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Reconstruct source archive
+      - name: Extract application source
         shell: pwsh
         run: |
-          $parts = Get-ChildItem "source-bundle" -Filter "*.b64" | Sort-Object Name
-          if (-not $parts) { throw "Source bundle parts are missing." }
-          $encoded = ($parts | ForEach-Object { (Get-Content $_.FullName -Raw).Trim() }) -join ""
-          $bytes = [Convert]::FromBase64String($encoded)
-          $zip = Join-Path $env:RUNNER_TEMP "marketsim-source.zip"
-          [IO.File]::WriteAllBytes($zip, $bytes)
+          $zip = "source-bundle/MarketSim-India-Source-v1.3.0.zip"
+          if (-not (Test-Path $zip)) { throw "Upload $zip to the repository first." }
           $destination = Join-Path $env:RUNNER_TEMP "marketsim-source"
           Expand-Archive -LiteralPath $zip -DestinationPath $destination -Force
           "PROJECT_DIR=$destination\indian-paper-trader" | Out-File -FilePath $env:GITHUB_ENV -Append
@@ -37,21 +33,19 @@ jobs:
           $packagePath = Join-Path $env:PROJECT_DIR "package.json"
           $package = Get-Content $packagePath -Raw | ConvertFrom-Json
           $package.version = $version
-          $package | ConvertTo-Json -Depth 100 | Set-Content $packagePath -Encoding utf8
+          $json = $package | ConvertTo-Json -Depth 100
+          [IO.File]::WriteAllText($packagePath, $json, [Text.UTF8Encoding]::new($false))
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: ${{ env.PROJECT_DIR }}/package.json
 
-      - name: Install dependencies
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: npm install
-
-      - name: Build and publish Windows installer
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: npm run release
+      - name: Install and publish Windows installer
+        shell: pwsh
+        run: |
+          Set-Location $env:PROJECT_DIR
+          npm install
+          npm run release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
