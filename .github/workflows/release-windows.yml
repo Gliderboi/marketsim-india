@@ -53,18 +53,10 @@ jobs:
             throw "Windows installer EXE was not produced."
           }
 
-      - name: Upload installer to existing GitHub Release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "v1.3.0" }
-          $dist = Join-Path $env:PROJECT_DIR "dist"
-          $assets = @(Get-ChildItem $dist -File | Where-Object {
-            $_.Name -match '^MarketSim-India-Setup-.*\.(exe|blockmap)$' -or $_.Name -eq 'latest.yml'
-          })
-          $exe = $assets | Where-Object { $_.Extension -eq '.exe' }
-          if (-not $exe) { throw "Installer EXE is missing from dist." }
-          foreach ($asset in $assets) {
-            gh release upload $tag $asset.FullName --repo $env:GITHUB_REPOSITORY --clobber
-          }
+      - name: Upload Windows installer as downloadable build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MarketSim-India-Windows-Installer
+          path: ${{ runner.temp }}/marketsim-source/indian-paper-trader/dist/MarketSim-India-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 30
