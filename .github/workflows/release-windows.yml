@@ -46,7 +46,7 @@ jobs:
         run: |
           Set-Location $env:PROJECT_DIR
           npm install
-          npm run dist
+          npx electron-builder --win nsis --publish never
           $installer = Join-Path $env:PROJECT_DIR "dist/MarketSim-India-Setup-1.3.0.exe"
           if (-not (Test-Path $installer)) {
             Get-ChildItem (Join-Path $env:PROJECT_DIR "dist") -Recurse | Format-Table FullName,Length
