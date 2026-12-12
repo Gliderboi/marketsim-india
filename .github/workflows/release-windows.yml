@@ -1,0 +1,57 @@
+name: Build and publish Windows installer
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Reconstruct source archive
+        shell: pwsh
+        run: |
+          $parts = Get-ChildItem "source-bundle" -Filter "*.b64" | Sort-Object Name
+          if (-not $parts) { throw "Source bundle parts are missing." }
+          $encoded = ($parts | ForEach-Object { (Get-Content $_.FullName -Raw).Trim() }) -join ""
+          $bytes = [Convert]::FromBase64String($encoded)
+          $zip = Join-Path $env:RUNNER_TEMP "marketsim-source.zip"
+          [IO.File]::WriteAllBytes($zip, $bytes)
+          $destination = Join-Path $env:RUNNER_TEMP "marketsim-source"
+          Expand-Archive -LiteralPath $zip -DestinationPath $destination -Force
+          "PROJECT_DIR=$destination\indian-paper-trader" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Set release version from tag
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          $packagePath = Join-Path $env:PROJECT_DIR "package.json"
+          $package = Get-Content $packagePath -Raw | ConvertFrom-Json
+          $package.version = $version
+          $package | ConvertTo-Json -Depth 100 | Set-Content $packagePath -Encoding utf8
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ env.PROJECT_DIR }}/package.json
+
+      - name: Install dependencies
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: npm install
+
+      - name: Build and publish Windows installer
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: npm run release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
